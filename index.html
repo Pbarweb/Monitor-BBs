@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#10151f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Monitor Bebé</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>window.Peer||document.write('<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"><\/script>')</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+:root{--bg:#10151f;--card:#1b2331;--line:#303b4e;--txt:#f1ede4;--sub:#aab4c4;--acc:#f2b866;--ok:#7fd1a5;--bad:#ff7b6b}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--txt);font:17px/1.45 system-ui,-apple-system,Roboto,sans-serif}
+main{max-width:640px;margin:auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:28px;margin:12px 0 6px}
+h2{font-size:21px;margin:0 0 8px}
+p{margin:0 0 12px;color:var(--sub)}
+button,select,input{font:inherit;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:50px;padding:10px 14px;width:100%}
+button{cursor:pointer;font-weight:600}
+button.main{background:var(--acc);border-color:var(--acc);color:#221704}
+button.rol{text-align:left;padding:18px;margin-bottom:12px}
+button.rol b{display:block;font-size:20px;color:var(--acc)}
+button.rol span{font-weight:400;color:var(--sub)}
+button[aria-pressed=true]{background:var(--acc);color:#221704}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin:14px 0}
+.card button,.card input,.card select{background:var(--bg)}
+.card button.main,.card button[aria-pressed=true]{background:var(--acc)}
+.fila{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+label{display:block;margin:10px 0 6px;color:var(--sub)}
+video{width:100%;display:block;background:#000;border-radius:14px;aspect-ratio:4/3;object-fit:contain}
+#vVideo.noche{filter:brightness(2.4) contrast(1.15)}
+.estado{border-radius:12px;padding:12px 14px;margin:0 0 12px;font-weight:600;background:var(--card);border-left:5px solid var(--sub)}
+.estado.ok{border-color:var(--ok)}.estado.mal{border-color:var(--bad);background:#43201f}
+.barra{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:12px 0 6px}
+.barra i{display:block;height:100%;width:100%;background:var(--ok);transform:scaleX(0);transform-origin:left;transition:transform .3s}
+.barra.alto i{background:var(--bad)}
+small{color:var(--sub);font-size:15px}
+#qr{background:#fff;padding:10px;border-radius:12px;width:210px;margin:0 auto 12px}
+#qr svg{display:block;width:100%;height:auto}
+#oscuro{position:fixed;inset:0;background:#000;color:#4a4a4a;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;z-index:9;border:0;border-radius:0;font-weight:400;min-height:100%}
+#alarma{position:fixed;inset:auto 0 0 0;background:var(--bad);color:#240503;padding:18px 16px calc(18px + env(safe-area-inset-bottom));z-index:10}
+#alarma div{max-width:608px;margin:auto}
+#alarma strong{display:block;font-size:21px;margin-bottom:10px}
+#alarma button{background:#240503;color:#fff;border:0}
+</style>
+</head>
+<body>
+<main>
+<section id="inicio">
+  <h1>Monitor Bebé</h1>
+  <p>Abre esta página en dos teléfonos. Uno graba y el otro mira.</p>
+  <p id="problema" class="estado mal" hidden></p>
+  <button class="rol" id="irCam"><b>Este es la cámara</b><span>Se queda en la pieza, enchufado</span></button>
+  <button class="rol" id="irVer"><b>Este es la pantalla</b><span>Lo llevas contigo para ver y escuchar</span></button>
+  <p><small>Es una ayuda para mirar a distancia. No detecta problemas de respiración ni reemplaza la supervisión de un adulto. Deja el teléfono y su cable fuera del alcance del bebé, a más de un metro de la cuna.</small></p>
+</section>
+
+<section id="cam" hidden>
+  <h1>Cámara</h1>
+  <p id="cEstado" class="estado" role="status">Preparando…</p>
+  <video id="cVideo" autoplay muted playsinline></video>
+  <div class="barra" id="cBarra"><i></i></div>
+  <div class="fila">
+    <button id="cGirar">Cambiar cámara</button>
+    <button id="cOscuro">Oscurecer pantalla</button>
+  </div>
+  <div class="card">
+    <h2>Conectar la pantalla</h2>
+    <p>Escanea el código con el otro teléfono o envíale el enlace.</p>
+    <div id="qr" hidden></div>
+    <button class="main" id="cEnviar">Enviar enlace</button>
+    <label for="cCodigo">O copia este código</label>
+    <input id="cCodigo" readonly>
+    <p style="margin-top:10px"><small>Quien tenga el enlace puede ver la cámara mientras esté encendida. Compártelo solo con la familia.</small></p>
+    <button id="cNuevo">Anular y crear un código nuevo</button>
+  </div>
+  <p><small id="cAviso"></small></p>
+  <button id="cSalir">Apagar la cámara</button>
+  <audio id="cVoz" autoplay></audio>
+</section>
+
+<section id="ver" hidden>
+  <div id="vPrevio">
+    <h1>Pantalla</h1>
+    <label for="vCodigo">Código o enlace de la cámara</label>
+    <input id="vCodigo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pega aquí el enlace">
+    <p id="vError" role="alert" style="color:var(--bad);margin-top:8px"></p>
+    <button class="main" id="vEmpezar">Empezar a mirar</button>
+    <p style="margin-top:12px"><small>Sube el volumen. Al empezar sonará un tono de prueba.</small></p>
+    <button id="vVolver">Volver</button>
+  </div>
+  <div id="vVivo" hidden>
+    <p id="vEstado" class="estado" role="status">Conectando…</p>
+    <video id="vVideo" autoplay playsinline></video>
+    <div class="barra" id="vBarra"><i></i></div>
+    <small id="vDatos">Esperando datos de la cámara</small>
+    <div class="fila">
+      <button id="vHablar" aria-pressed="false">Hablar</button>
+      <button id="vMudo" aria-pressed="false">Silenciar audio</button>
+      <button id="vNoche" aria-pressed="false">Aclarar imagen</button>
+      <button id="vProbar">Probar alarma</button>
+    </div>
+    <label for="vSens">Sensibilidad al ruido</label>
+    <select id="vSens"><option value="9">Alta</option><option value="15" selected>Media</option><option value="22">Baja</option></select>
+    <p style="margin-top:14px"><small id="vAviso">Mantén esta página abierta y la pantalla encendida. Si bloqueas el teléfono o cambias de app, los avisos pueden no llegar.</small></p>
+    <button id="vSalir">Dejar de mirar</button>
+  </div>
+</section>
+</main>
+<button id="oscuro" hidden>Transmitiendo.<br>Toca para mostrar la pantalla.</button>
+<div id="alarma" role="alert" hidden><div><strong id="aTexto"></strong><button id="aCallar">Entendido, callar</button></div></div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const guardar=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const leer=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const azar=n=>{const a='abcdefghjkmnpqrstuvwxyz23456789',m=Math.floor(256/a.length)*a.length;let s='';while(s.length<n){for(const b of crypto.getRandomValues(new Uint8Array(n)))if(b<m&&s.length<n)s+=a[b%a.length]}return s};
+const mostrar=id=>['inicio','cam','ver'].forEach(x=>$(x).hidden=x!==id);
+const estado=(el,t,c)=>{if(el.textContent!==t)el.textContent=t;el.className='estado '+(c||'')};
+const enviar=(c,m)=>{try{if(c&&c.open)c.send(m)}catch(e){}};
+const leerCodigo=t=>{const m=/([a-z0-9]{12})\.([a-z0-9]{16})/.exec((t||'').trim().toLowerCase());return m&&{id:'mbebe-'+m[1],clave:m[2],texto:m[0]}};
+
+/* ---------- pantalla siempre encendida ---------- */
+let wl=null,quiereWl=false;
+async function despierta(avisoEl){
+  quiereWl=true;
+  try{wl=await navigator.wakeLock.request('screen')}
+  catch(e){if(avisoEl&&!document.hidden)$(avisoEl).textContent=(avisoEl==='vAviso'?'Si bloqueas el teléfono o cambias de app, los avisos pueden no llegar. ':'')+'Este teléfono no permite mantener la pantalla encendida desde la página. Desactiva el bloqueo automático en Ajustes mientras lo uses.'}
+}
+
+/* ================= CÁMARA ================= */
+let cam=null;
+const parCam=()=>{let c=leerCodigo(leer('mb_cam'));if(!c){guardar('mb_cam',azar(12)+'.'+azar(16));c=leerCodigo(leer('mb_cam'))||leerCodigo(azar(12)+'.'+azar(16))}return c};
+
+async function abrirCamara(lado){
+  return navigator.mediaDevices.getUserMedia({
+    video:{facingMode:{ideal:lado},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:20,max:30}},
+    audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}});
+}
+async function iniciarCam(){
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  ctx.resume().catch(()=>{});
+  mostrar('cam');estado($('cEstado'),'Pidiendo permiso de cámara y micrófono…');
+  cam={ctx,cod:parCam(),lado:'environment',mirones:new Map(),umbral:15,piso:null,hist:[],etapa:0,voz:null,bat:null,reloj:[],ocupado:false};
+  const yo=cam;
+  try{const s=await abrirCamara(yo.lado);if(cam!==yo){s.getTracks().forEach(t=>t.stop());return}yo.stream=s}
+  catch(e){if(cam===yo){estado($('cEstado'),e.name==='NotAllowedError'?'Falta el permiso de cámara y micrófono. Actívalo en los ajustes del navegador y vuelve a entrar.':'No se pudo abrir la cámara. Cierra otras apps que la usen y vuelve a entrar.','mal')}return}
+  usarStream();pintarCodigo();despierta('cAviso');peerCam();
+  if(navigator.getBattery)navigator.getBattery().then(b=>{yo.bat=b}).catch(()=>{});
+  yo.reloj.push(setInterval(medir,200),setInterval(latido,500),setInterval(cuidarCam,4000));
+}
+function usarStream(){
+  $('cVideo').srcObject=cam.stream;$('cVideo').play().catch(()=>{});
+  if(cam.fuente)cam.fuente.disconnect();
+  cam.an=cam.ctx.createAnalyser();cam.an.fftSize=4096;
+  cam.fuente=cam.ctx.createMediaStreamSource(new MediaStream(cam.stream.getAudioTracks()));
+  cam.fuente.connect(cam.an);cam.piso=null;cam.hist=[];
+}
+async function reabrir(lado){
+  const yo=cam;if(!yo||yo.ocupado)return;yo.ocupado=true;
+  try{
+    yo.stream.getTracks().forEach(t=>t.stop());
+    const s=await abrirCamara(lado);
+    if(cam!==yo){s.getTracks().forEach(t=>t.stop());return}
+    yo.stream=s;yo.lado=lado;usarStream();
+    yo.mirones.forEach(m=>{if(m.llamada&&m.llamada.peerConnection)m.llamada.peerConnection.getSenders().forEach(x=>{
+      const t=x.track&&s.getTracks().find(t=>t.kind===x.track.kind);if(t)x.replaceTrack(t).catch(()=>llamar(m))})});
+  }catch(e){}finally{yo.ocupado=false}
+}
+const camaraViva=()=>!!cam.stream&&!document.hidden&&cam.stream.getTracks().length>1&&cam.stream.getTracks().every(t=>t.readyState==='live'&&!t.muted);
+const microVivo=()=>cam.ctx.state==='running';
+function medir(){
+  if(!cam||!cam.an)return;
+  const b=new Float32Array(cam.an.fftSize);cam.an.getFloatTimeDomainData(b);
+  let s=0;for(const x of b)s+=x*x;
+  const db=Math.max(-75,10*Math.log10(s/b.length+1e-12));
+  if(cam.piso===null)cam.piso=db;
+  const fuerte=db>cam.piso+cam.umbral&&db>-55&&!cam.voz&&Date.now()>(cam.vozFin||0)+2000;
+  cam.piso+=db<cam.piso?(db-cam.piso)*.2:Math.min(db-cam.piso,fuerte?.02:.1);
+  cam.nivel=Math.max(0,Math.min(1,(db+65)/50));
+  cam.hist.push(fuerte?1:0);if(cam.hist.length>50)cam.hist.shift();
+  const suma=n=>cam.hist.slice(-n).reduce((a,x)=>a+x,0);
+  if(suma(50)>=25)cam.etapa=2;
+  else if(cam.etapa===2&&suma(50)<10)cam.etapa=1;
+  else if(suma(10)>=4)cam.etapa=Math.max(cam.etapa,1);
+  else if(suma(20)===0)cam.etapa=0;
+  $('cBarra').firstElementChild.style.transform='scaleX('+cam.nivel+')';
+  $('cBarra').classList.toggle('alto',cam.etapa>0);
+}
+function latido(){
+  if(!cam)return;
+  const m={t:'l',n:cam.nivel||0,e:cam.etapa,v:camaraViva(),a:microVivo(),b:cam.bat?Math.round(cam.bat.level*100):null,c:cam.bat?cam.bat.charging:null};
+  cam.mirones.forEach(x=>enviar(x.con,m));
+}
+function cuidarCam(){
+  if(!cam||document.hidden)return;
+  if(cam.ctx.state!=='running')cam.ctx.resume().catch(()=>{});
+  if(cam.stream.getTracks().some(t=>t.readyState==='ended'))reabrir(cam.lado);
+  cam.mirones.forEach((m,k)=>{if(Date.now()-m.visto>25000){m.con.close();cam.mirones.delete(k)}});
+  pintarCam();
+}
+function pintarCam(){
+  if(!cam)return;const n=cam.mirones.size;
+  if(!camaraViva()||!microVivo())estado($('cEstado'),'La cámara o el micrófono están pausados','mal');
+  else if(n)estado($('cEstado'),n===1?'Transmitiendo a 1 pantalla':'Transmitiendo a '+n+' pantallas','ok');
+  else if(cam.peer&&cam.peer.open)estado($('cEstado'),'Lista. Esperando que se conecte la pantalla');
+  else estado($('cEstado'),'Buscando conexión a internet…');
+}
+function peerCam(){
+  const yo=cam;if(!yo)return;clearTimeout(yo.reint);
+  if(yo.peer){const v=yo.peer;yo.peer=null;v.destroy();yo.mirones.clear()}
+  const p=yo.peer=new Peer(yo.cod.id);
+  const otra=()=>{if(cam===yo&&yo.peer===p){clearTimeout(yo.reint);yo.reint=setTimeout(()=>{if(cam===yo&&yo.peer===p&&!p.open)peerCam()},5000)}};
+  p.on('open',pintarCam);
+  /* Si cae solo el servidor de enlace, los videos en curso siguen y se reintenta sin cortarlos. */
+  p.on('disconnected',()=>{const r=()=>{if(cam!==yo||yo.peer!==p)return;if(p.destroyed)return otra();if(p.disconnected){try{p.reconnect()}catch(e){}setTimeout(r,6000)}};setTimeout(r,2000)});
+  p.on('error',e=>{if(p.destroyed||e.type==='unavailable-id')otra()});
+  p.on('connection',con=>{
+    let ok=false;const corte=setTimeout(()=>{if(!ok)con.close()},10000);
+    con.on('data',d=>{
+      if(cam!==yo||!d||typeof d!=='object')return;
+      if(!ok){
+        if(d.t!=='hola'||d.k!==yo.cod.clave){enviar(con,{t:'no'});setTimeout(()=>con.close(),400);return}
+        if(yo.mirones.size>=4){enviar(con,{t:'lleno'});setTimeout(()=>con.close(),400);return}
+        ok=true;clearTimeout(corte);
+        const m={con,visto:Date.now()};yo.mirones.set(con.peer,m);llamar(m);pintarCam();return}
+      const m=yo.mirones.get(con.peer);if(!m)return;m.visto=Date.now();
+      if(d.t==='sens'&&[9,15,22].includes(d.v))yo.umbral=d.v;
+      if(d.t==='otra')llamar(m);
+    });
+    con.on('close',()=>{clearTimeout(corte);const m=yo.mirones.get(con.peer);if(m&&m.con===con){if(m.llamada)m.llamada.close();yo.mirones.delete(con.peer)}pintarCam()});
+  });
+  p.on('call',c=>{
+    if(!yo.mirones.has(c.peer)){c.close();return}
+    yo.voz=c;c.answer();
+    c.on('stream',s=>{$('cVoz').srcObject=s;$('cVoz').play().catch(()=>{})});
+    const fin=()=>{if(yo.voz===c){yo.voz=null;yo.vozFin=Date.now();$('cVoz').srcObject=null}};
+    c.on('close',fin);c.on('error',fin);
+  });
+}
+function llamar(m){
+  if(!cam||!cam.peer||cam.peer.destroyed)return;
+  if(m.llamada)m.llamada.close();
+  m.llamada=cam.peer.call(m.con.peer,cam.stream);
+}
+const enlace=()=>location.href.split('#')[0]+'#'+cam.cod.texto;
+function pintarCodigo(){
+  $('cCodigo').value=cam.cod.texto;
+  try{const q=qrcode(0,'M');q.addData(enlace());q.make();$('qr').innerHTML=q.createSvgTag({cellSize:4,margin:2,scalable:true});$('qr').hidden=false}catch(e){$('qr').hidden=true}
+}
+$('irCam').onclick=iniciarCam;
+$('cGirar').onclick=()=>reabrir(cam.lado==='user'?'environment':'user');
+$('cOscuro').onclick=()=>{$('oscuro').hidden=false};
+$('oscuro').onclick=()=>{$('oscuro').hidden=true};
+$('cCodigo').onclick=e=>e.target.select();
+$('cEnviar').onclick=async()=>{
+  if(navigator.share){try{await navigator.share({title:'Monitor Bebé',url:enlace()});return}catch(e){if(e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(enlace());$('cEnviar').textContent='Enlace copiado';setTimeout(()=>$('cEnviar').textContent='Enviar enlace',2500)}catch(e){$('cCodigo').value=enlace();$('cCodigo').select()}
+};
+$('cNuevo').onclick=()=>{if(!confirm('Las pantallas conectadas dejarán de ver y necesitarán el enlace nuevo. ¿Continuar?'))return;
+  guardar('mb_cam',azar(12)+'.'+azar(16));cam.cod=parCam();pintarCodigo();peerCam();pintarCam()};
+$('cSalir').onclick=()=>{const c=cam;cam=null;quiereWl=false;if(c){clearTimeout(c.reint);c.reloj.forEach(clearInterval);if(c.stream)c.stream.getTracks().forEach(t=>t.stop());c.mirones.forEach(m=>enviar(m.con,{t:'fin'}));setTimeout(()=>{if(c.peer)c.peer.destroy()},300);c.ctx.close()}if(wl)wl.release().catch(()=>{});mostrar('inicio')};
+
+/* ================= PANTALLA ================= */
+let ver=null;
+function sesionAudio(t){try{navigator.audioSession.type=t}catch(e){}}
+function tono(f,ini,dur,vol){const c=ver.ctx,o=c.createOscillator(),g=c.createGain(),t=c.currentTime+ini;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);g.gain.setValueAtTime(vol,t+dur-.05);g.gain.linearRampToValueAtTime(0,t+dur);o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur)}
+function suave(){tono(660,0,.25,.35);tono(880,.3,.35,.35);if(navigator.vibrate)navigator.vibrate(200)}
+function sirena(){tono(880,0,.35,.95);tono(1175,.4,.35,.95);tono(880,.8,.35,.95);if(navigator.vibrate)navigator.vibrate([400,150,400])}
+function alarmar(tipo,texto){
+  if(!ver||ver.alarma===tipo||ver.callado[tipo]>Date.now())return;
+  if(ver.alarma==='conexion'&&tipo!=='conexion')return;
+  callar();ver.alarma=tipo;$('aTexto').textContent=texto;$('alarma').hidden=false;sirena();ver.sir=setInterval(sirena,1700);
+}
+function callar(){if(!ver)return;clearInterval(ver.sir);ver.alarma=null;$('alarma').hidden=true}
+$('aCallar').onclick=()=>{const t=ver.alarma;callar();if(t)ver.callado[t]=t==='llanto'?Date.now()+120000:Infinity};
+
+function iniciarVer(){
+  const cod=leerCodigo($('vCodigo').value);
+  if(!cod){$('vError').textContent='Ese código no está completo. Pega el enlace entero que muestra la cámara.';return}
+  $('vError').textContent='';guardar('mb_ver',cod.texto);
+  sesionAudio('playback');
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume().catch(()=>{});
+  ver={ctx,cod,desde:Date.now(),ult:0,frame:Date.now(),tv:-1,pedido:0,callado:{},alarma:null,etapa:0,yaVio:false};
+  suave();
+  $('vPrevio').hidden=true;$('vVivo').hidden=false;estado($('vEstado'),'Conectando con la cámara…');
+  $('vVideo').muted=false;$('vMudo').setAttribute('aria-pressed','false');
+  const s=leer('mb_sens');if(s)$('vSens').value=s;
+  despierta('vAviso');conectar();ver.reloj=setInterval(vigilar,1000);
+}
+function conectar(){
+  const yo=ver;if(!yo)return;
+  yo.intento=Date.now();
+  if(yo.hablando)hablar(false);
+  if(yo.peer){const v=yo.peer;yo.peer=null;yo.con=null;v.destroy()}
+  const p=yo.peer=new Peer();
+  const vale=()=>ver===yo&&yo.peer===p;
+  p.on('open',()=>{if(!vale())return;
+    const c=yo.con=p.connect(yo.cod.id,{reliable:true});
+    c.on('open',()=>{enviar(c,{t:'hola',k:yo.cod.clave});setTimeout(()=>enviar(c,{t:'sens',v:+$('vSens').value}),600)});
+    c.on('data',d=>vale()&&recibir(d));
+  });
+  p.on('call',c=>{if(!vale()||c.peer!==yo.cod.id){c.close();return}
+    c.answer();c.on('stream',s=>{const v=$('vVideo');if(v.srcObject===s)return;v.srcObject=s;yo.frame=Date.now();yo.tv=-1;
+      v.play().catch(()=>{estado($('vEstado'),'Toca el video para activar imagen y sonido','mal')})})});
+  p.on('error',()=>{});
+}
+$('vVideo').onclick=()=>$('vVideo').play().catch(()=>{});
+function recibir(d){
+  if(!d||typeof d!=='object')return;
+  if(d.t==='no'||d.t==='lleno'){salirVer();$('vError').textContent=d.t==='no'?'La cámara rechazó el código. Pide el enlace nuevo.':'Ya hay cuatro pantallas conectadas a esta cámara.';return}
+  if(d.t==='fin'){salirVer();$('vError').textContent='La cámara se apagó desde el otro teléfono.';return}
+  if(d.t!=='l')return;
+  ver.ult=Date.now();ver.yaVio=true;ver.dato=d;
+  if(d.v&&d.a)ver.camOk=Date.now();
+  $('vBarra').firstElementChild.style.transform='scaleX('+Math.max(0,Math.min(1,+d.n||0))+')';
+  $('vBarra').classList.toggle('alto',d.e>0);
+  $('vDatos').textContent=typeof d.b==='number'?'Batería de la cámara: '+d.b+' %'+(d.c?', cargando':''):'La batería de la cámara no se puede leer en ese teléfono. Déjalo enchufado.';
+  if(d.e===1&&ver.etapa===0&&!ver.alarma&&!(ver.callado.llanto>Date.now()))suave();
+  if(d.e===2)alarmar('llanto','Ruido o llanto sostenido');
+  if(d.e<2&&ver.alarma==='llanto')callar();
+  ver.etapa=d.e;
+  if(typeof d.b==='number'){if(d.b<=20&&!d.c)alarmar('bateria','Batería baja en la cámara: '+d.b+' %');else{ver.callado.bateria=0;if(ver.alarma==='bateria')callar()}}
+}
+function vigilar(){
+  const y=ver;if(!y)return;const a=Date.now(),v=$('vVideo');
+  if(y.con)enviar(y.con,{t:'v'});
+  if(y.ctx.state!=='running')y.ctx.resume().catch(()=>{});
+  /* la página estuvo congelada: rehacer cuentas antes de alarmar */
+  if(y.tic&&a-y.tic>8000){y.tic=a;y.desde=a;y.ult=y.ult&&a-3000;y.frame=a;y.camOk=a;estado($('vEstado'),'La vigilancia estuvo en pausa. Reconectando…','mal');conectar();return}
+  y.tic=a;
+  if(v.currentTime!==y.tv&&v.srcObject){if(y.tv>=0)y.frame=a;y.tv=v.currentTime}
+  if(v.getVideoPlaybackQuality&&v.srcObject){const q=v.getVideoPlaybackQuality().totalVideoFrames;if(q>0){if(q!==y.q)y.fq=a;y.q=q;y.frame=Math.min(y.frame,y.fq)}}
+  const sinDatos=a-(y.ult||y.desde),sinImagen=a-y.frame,camMal=y.ult?a-(y.camOk||y.ult-9000):0;
+  let falla='';
+  if(sinDatos>6000)falla=y.yaVio?'Se perdió la conexión':'No encuentro la cámara';
+  else if(y.ult&&camMal>6000)falla='La cámara está pausada';
+  else if(y.ult&&sinImagen>8000)falla='La imagen está detenida';
+  if(falla){
+    estado($('vEstado'),falla+(sinDatos>6000?'. Reintentando…':''),'mal');
+    if(sinDatos>6000&&a-y.intento>12000)conectar();
+    else if(falla==='La imagen está detenida'&&a-y.pedido>10000){y.pedido=a;enviar(y.con,{t:'otra'})}
+    if(sinDatos>15000||camMal>12000||sinImagen>15000){
+      if(y.yaVio)alarmar('conexion',falla+'. Ve a mirar.');
+      else estado($('vEstado'),'No encuentro la cámara. Revisa que siga abierta y que ambos teléfonos usen el mismo wifi.','mal')}
+  }else if(y.ult){estado($('vEstado'),'En vivo','ok');y.callado.conexion=0;if(y.alarma==='conexion')callar()}
+}
+async function hablar(si){
+  const y=ver;if(!y)return;const b=$('vHablar');
+  if(!si){y.hablando=false;clearTimeout(y.corteVoz);if(y.vozCall)y.vozCall.close();if(y.mic)y.mic.getTracks().forEach(t=>t.stop());y.vozCall=y.mic=null;
+    b.setAttribute('aria-pressed','false');b.textContent='Hablar';$('vVideo').muted=$('vMudo').getAttribute('aria-pressed')==='true';sesionAudio('playback');return}
+  if(y.hablando||!y.con||!y.con.open)return;y.hablando=true;
+  try{sesionAudio('play-and-record');const m=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    if(ver!==y||!y.hablando||!y.con||!y.con.open){m.getTracks().forEach(t=>t.stop());if(ver===y)hablar(false);return}
+    y.mic=m;y.vozCall=y.peer.call(y.cod.id,m);$('vVideo').muted=true;b.setAttribute('aria-pressed','true');b.textContent='Hablando. Toca para cortar';y.corteVoz=setTimeout(()=>hablar(false),60000)}
+  catch(e){if(ver===y){hablar(false);b.textContent='Falta permiso de micrófono'}}
+}
+function salirVer(){
+  const y=ver;if(!y)return;hablar(false);callar();clearInterval(y.reloj);ver=null;quiereWl=false;if(wl)wl.release().catch(()=>{});
+  if(y.peer)y.peer.destroy();y.ctx.close();$('vVideo').srcObject=null;$('vVivo').hidden=true;$('vPrevio').hidden=false;
+}
+$('irVer').onclick=()=>{mostrar('ver');const c=leerCodigo(location.hash)||leerCodigo(leer('mb_ver'));if(c)$('vCodigo').value=c.texto};
+$('vEmpezar').onclick=iniciarVer;
+$('vVolver').onclick=()=>mostrar('inicio');
+$('vSalir').onclick=salirVer;
+$('vHablar').onclick=()=>hablar(!ver.hablando);
+$('vMudo').onclick=e=>{const m=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',m);if(!ver.hablando)$('vVideo').muted=m};
+$('vNoche').onclick=e=>e.currentTarget.setAttribute('aria-pressed',$('vVideo').classList.toggle('noche'));
+$('vProbar').onclick=sirena;
+$('vSens').onchange=e=>{guardar('mb_sens',e.target.value);if(ver)enviar(ver.con,{t:'sens',v:+e.target.value})};
+
+document.addEventListener('visibilitychange',()=>{
+  if(cam)latido();
+  if(document.hidden)return;
+  if(quiereWl)despierta();
+  if(cam&&cam.stream){cam.ctx.resume().catch(()=>{});$('cVideo').play().catch(()=>{});setTimeout(cuidarCam,800)}
+  if(ver){ver.ctx.resume().catch(()=>{});$('vVideo').play().catch(()=>{})}
+});
+(function(){
+  let m='';
+  if(!window.isSecureContext||!navigator.mediaDevices)m='Aquí no se puede usar la cámara. Publica la página en GitHub Pages y ábrela con el enlace https en Safari o Chrome.';
+  else if(!window.Peer)m='No cargó el componente de conexión. Revisa internet y recarga la página.';
+  if(m){$('problema').textContent=m;$('problema').hidden=false;$('irCam').disabled=$('irVer').disabled=true;return}
+  if(leerCodigo(location.hash))$('irVer').click();
+})();
+</script>
+</body>
+</html>
